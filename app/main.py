@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from openai import (
@@ -117,6 +117,17 @@ def list_vacancies():
             "salary":short_salary(v)
         } for v in VACANCIES
     ]
+
+@app.get("/api/vacancies/{vacancy_id}")
+def get_vacancy(vacancy_id: int):
+    for v in VACANCIES:
+        if v["id"] == vacancy_id:
+            return v
+    raise HTTPException(404, "Вакансия не найдена")
+
+@app.get("/api/resume")
+def get_resume():
+    return {"text": RESUME}
 
 def short_salary(v:dict) -> str:
     sign = {"RUB": "₽", "USD": "$", "EUR": "€"}[v["currency"]]
