@@ -16,6 +16,7 @@ from openai import (
 from dotenv import load_dotenv
 from pydantic import BaseModel
 import json
+from pathlib import Path
 
 load_dotenv()
 
@@ -31,6 +32,9 @@ SYSTEM = """Ты - карьерный ассистент разработчик�
 Пиши по-русски, коротко и по делу.
 """
 
+DATA = Path("data")
+VACANCIES = json.loads((DATA / "vacancies.json").read_text(encoding="utf-8"))
+RESUME  = (DATA / "resume.md").read_text(encoding="utf-8")
 
 app = FastAPI()
 
@@ -101,5 +105,21 @@ def chat(req: ChatRequest):
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     )
 
+@app.get("/api/vacancies")
+def list_vacancies():
+    return [
+        {
+            "id":v["id"],
+            "title":v["title"],
+            "company":v["company"],
+            "city":v["city"],
+            "format":v["format"],
+            "salary":short_salary(v)
+        } for v in VACANCIES
+    ]
+
+def short_salary(v:dict) -> str:
+    sign = {"RUB": "₽", "USD": "$", "EUR": "€"}[v["currency"]]
+    return f"{v["salary_from"]:,}-{v["salary_to"]:,} {sign}".replace(",", " ")
 
 app.mount("/", StaticFiles(directory="web",html = True), name = "web")
