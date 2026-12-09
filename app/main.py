@@ -45,27 +45,110 @@ class Message(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[Message]
 
-# class ChatRequest(BaseModel):
-#     messages: list[dict]
+class Match(BaseModel):
+    score: int
+    strengths: list[str]
+    gaps: list[str]
+
+class VacancyAnalysis(BaseModel):
+    title: str
+    company: str
+    salary_from: int | None
+    salary_to: int | None
+    currency: str | None
+    format :str | None
+    skills: list[str]
+    match: Match
+
+class AnalyzeRequest(BaseModel):
+    text: str
+
+@app.post("/api/vacancies/analyze", response_model=VacancyAnalysis)
+def analyze_vacancy(req: AnalyzeRequest) -> VacancyAnalysis:
+    # для антропик
+    # response = client.messages.parse(
+    #     model = MODEL,
+    #     max_tokens = 1500,
+    #     message = [
+    #         {
+    #             "role": "user", 
+    #             "content":
+    #                 "Разбери вакансию и сравни с резюме. Оценку score ставь честно. \n\n"
+    #                 f"<vacancy>\n{req.text}\n<vacancy>\n\n<resume>\n{RESUME}\n<resume>"
+    #          }
+    #     ],
+    #     output_format = VacancyAnalysis
+    # )
+    # return response.parsed_output
+    try:
+        response = client.beta.chat.completions.parse(
+            model = MODEL,
+            max_tokens = 1500,
+            messages = [
+                {
+                    "role": "user", 
+                    "content":
+                        "Разбери вакансию и сравни с резюме. Оценку score ставь честно. \n\n"
+                        f"<vacancy>\n{req.text}\n<vacancy>\n\n"
+                        f"<resume>\n{RESUME}\n<resume>"
+                    }
+            ],
+            response_format = VacancyAnalysis        
+        )
+    except BadRequestError as e:
+        #Модель/провайдер не поддержал response_format или схему
+        raise HTTPException(
+            status_code = 502,      #переделываем на 502, чтобы было понятно что проблема на строне ProxyApi
+            detail = f"Модель не приняла схему ответа: {e.message}"
+        )
+    except (AuthenticationError, NotFoundError, RateLimitError,
+            APITimeoutError, APIConnectionError, InternalServerError, APIError) as e:
+        raise HTTPException(
+            status_code = 502,
+            detail = f"Ошибка API: {e.message}"
+        )        
+
+    message = response.choices[0].message
+
+    # 1) Модель отказалась отвечать по схеме
+    if getattr(message, "refusal", None):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Модель отказалась анализировать вакансию: {message.refusal}",
+        )
+
+    # 2) SDK не смог распарсить в Pydantic
+    parsed = getattr(message, "parsed", None)
+    if parsed is None:
+        # Пробуем распарсить сырой JSON вручную — иногда SDK не заполняет .parsed,
+        # но content содержит валидный JSON
+        raw = message.content or ""
+        try:
+            parsed = VacancyAnalysis.model_validate_json(raw)
+        except (ValidationError, ValueError) as e:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    "Не удалось разобрать ответ модели как VacancyAnalysis. "
+                    f"Причина: {e}. Сырой ответ: {raw[:500]!r}"
+                ),
+            )
+
+    # 3) Дополнительная бизнес-валидация (пример: score в диапазоне)
+    if not (0 <= parsed.match.score <= 100):
+        raise HTTPException(
+            status_code=502,
+            detail=f"Модель вернула score вне диапазона 0..100: {parsed.math.score}",
+        )
+
+    return parsed
+
 
 def event(data: dict) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 @app.post("/api/chat")
 def chat(req: ChatRequest):
-    # без стриминга
-    # def events():
-    #     response = client.chat.completions.create(
-    #         model = MODEL,            
-    #         max_tokens = 1024,
-    #         messages = [{"role": "system", "content": SYSTEM}] + req.messages
-    #         )
-        
-    #     text = response.choices[0].message.content
-    #     yield event({"type":"text", "text":text})
-    #     yield event({"type":"done"})
-
-    # со стримингом
     def events():
         try:
             with client.chat.completions.create(
