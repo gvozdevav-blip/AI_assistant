@@ -49,10 +49,12 @@ class Match(BaseModel):
     score: int
     strengths: list[str]
     gaps: list[str]
+    questions: list[str]
 
 class VacancyAnalysis(BaseModel):
     title: str
     company: str
+    seniority: str
     salary_from: int | None
     salary_to: int | None
     currency: str | None
