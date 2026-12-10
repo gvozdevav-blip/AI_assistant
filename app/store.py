@@ -9,4 +9,4 @@ APPLICATIONS = []
 
 def short_salary(v:dict) -> str:
     sign = {"RUB": "₽", "USD": "$", "EUR": "€"}[v["currency"]]
-    return f"{v["salary_from"]:,}-{v["salary_to"]:,} {sign}".replace(",", " ")
+    return f"{v['salary_from']:,}-{v['salary_to']:,} {sign}".replace(",", " ")

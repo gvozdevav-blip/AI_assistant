@@ -3,15 +3,18 @@ from app.store import VACANCIES, RESUME, APPLICATIONS, short_salary
 
 TOOLS =[
     {
-        "name": "filter_vacancies",
-        "description": "Отфильтровать вакансии из базы по точным условиям: минимальная зарплата, валюта, формат работы, слова в тексте",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "min_salary": {"type": "integer", "description":"Нижняя граница зарплаты в валюте currency, указанная в вакансии"},
-                "currency": {"type": "string", "enum":"USD, RUB, EUR"},
-                "format": {"type": "string", "enum":"удаленно, гибрид, офис" },
-                "keyword": {"type": "integer", "description":"слово, которое должно быть в названии или тексте, например GO или Python"}
+        "type": "function",
+        "function": {
+            "name": "filter_vacancies",
+            "description": "Отфильтровать вакансии из базы по точным условиям: минимальная зарплата, валюта, формат работы, слова в тексте",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "min_salary": {"type": "integer", "description":"Нижняя граница зарплаты в валюте currency, указанная в вакансии"},
+                    "currency": {"type": "string", "enum":["USD", "RUB", "EUR"]},
+                    "format": {"type": "string", "enum":["удаленно", "гибрид", "офис"] },
+                    "keyword": {"type": "string", "description":"слово, которое должно быть в названии или тексте, например GO или Python"}
+                }
             }
         }
     }
@@ -20,7 +23,7 @@ TOOLS =[
 def filter_vacancies(min_salary=None, currency=None, format=None, keyword=None):
     result = []
     for v in VACANCIES:
-        if min_salary is not None and v["salary_to"] < min_salary:
+        if min_salary is not None and (v["salary_to"] is None or v["salary_to"] < min_salary):
             continue
         if currency and v["currency"] != currency:
             continue

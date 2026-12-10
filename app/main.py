@@ -1,9 +1,8 @@
-import os
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
+
 from openai import (
-    OpenAI,
     APIError,
     APIConnectionError,
     APITimeoutError,
@@ -13,28 +12,14 @@ from openai import (
     NotFoundError,
     InternalServerError,
 )
-from dotenv import load_dotenv
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ValidationError
 import json
-from pathlib import Path
+from app.store import (VACANCIES, RESUME, APPLICATIONS, short_salary)
+from app.agent import (MODEL, client, run_agent)
 
-load_dotenv()
 
-client = OpenAI(
-    api_key=os.environ["PROXY_API_KEY"],
-    base_url="https://api.proxyapi.ru/v1",
-    max_retries = 3
-)
 
-MODEL = "deepseek/deepseek-v4.1-flash-1017"
-SYSTEM = """Ты - карьерный ассистент разработчика. Помогаешь искать работу в IT:
-разбирать вакансии, готовиться к собеседованиям, писать сопроводительные письма.
-Пиши по-русски, коротко и по делу.
-"""
-
-DATA = Path("data")
-VACANCIES = json.loads((DATA / "vacancies.json").read_text(encoding="utf-8"))
-RESUME  = (DATA / "resume.md").read_text(encoding="utf-8")
 
 app = FastAPI()
 
@@ -91,8 +76,8 @@ def analyze_vacancy(req: AnalyzeRequest) -> VacancyAnalysis:
                     "role": "user", 
                     "content":
                         "Разбери вакансию и сравни с резюме. Оценку score ставь честно. \n\n"
-                        f"<vacancy>\n{req.text}\n<vacancy>\n\n"
-                        f"<resume>\n{RESUME}\n<resume>"
+                        f"<vacancy>\n{req.text}\n</vacancy>\n\n"
+                        f"<resume>\n{RESUME}\n</resume>"
                     }
             ],
             response_format = VacancyAnalysis        
@@ -140,7 +125,7 @@ def analyze_vacancy(req: AnalyzeRequest) -> VacancyAnalysis:
     if not (0 <= parsed.match.score <= 100):
         raise HTTPException(
             status_code=502,
-            detail=f"Модель вернула score вне диапазона 0..100: {parsed.math.score}",
+            detail=f"Модель вернула score вне диапазона 0..100: {parsed.match.score}",
         )
 
     return parsed
@@ -153,18 +138,8 @@ def event(data: dict) -> str:
 def chat(req: ChatRequest):
     def events():
         try:
-            with client.chat.completions.create(
-                model = MODEL,            
-                max_tokens = 1024,
-                messages = [{"role": "system", "content": SYSTEM}] + [
-                    {"role": m.role, "content": m.content} for m in req.messages
-                ],
-                stream = True
-            ) as stream:
-                for chunk in stream:
-                    delta = chunk.choices[0].delta.content
-                    if delta:
-                        yield event({"type":"text", "text":delta})
+            for e in run_agent(req.messages):
+                yield event(e)
         except AuthenticationError as e:
             yield event({"type": "error", "error": f"Неверный API-ключ: {e.message}"})
         except NotFoundError as e:
@@ -213,9 +188,5 @@ def get_vacancy(vacancy_id: int):
 @app.get("/api/resume")
 def get_resume():
     return {"text": RESUME}
-
-def short_salary(v:dict) -> str:
-    sign = {"RUB": "₽", "USD": "$", "EUR": "€"}[v["currency"]]
-    return f"{v["salary_from"]:,}-{v["salary_to"]:,} {sign}".replace(",", " ")
 
 app.mount("/", StaticFiles(directory="web",html = True), name = "web")
