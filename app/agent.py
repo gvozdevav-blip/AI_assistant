@@ -98,7 +98,7 @@ def run_agent(messages: list[dict]):
             name = tc["name"]
 
             try:
-                args = json.loads(tc["arguments"] or {})
+                args = json.loads(tc["arguments"]) if tc["arguments"] else {}
             except  (json.JSONDecodeError, TypeError):
                 args = {}
 

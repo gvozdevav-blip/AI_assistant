@@ -191,9 +191,9 @@ async function send(text) {
       const parts = buffer.split("\n\n");
       buffer = parts.pop();
       for (const part of parts) {
+
         if (!part.startsWith("data: ")) continue;
         const event = JSON.parse(part.slice(6));
-
         if (event.type === "text") {
           if (!bubble) {
             if (!event.text.trim()) continue;
@@ -211,7 +211,7 @@ async function send(text) {
           lastTool = addTool(event);
         } else if (event.type === "tool_result") {
           if (lastTool) lastTool.querySelector("pre").textContent = event.output;
-          if (event.name === "add_application") loadApplications();
+          if (["add_application", "delete_application", "update_application_status"].includes(event.name)) loadApplications();
         } else if (event.type === "error") {
           showError(event.message);
         }
