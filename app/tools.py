@@ -17,7 +17,58 @@ TOOLS =[
                 }
             }
         }
-    }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_resume",
+            "description": "Вернуть резюме пользователя. Вызывай когда нужно сравнить вакансию с опытом пользователя или написать сопроводительное письмо.",
+            "parameters": {
+                "type": "object",
+                "property": {}
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_vacancy",
+            "description": "Вернуть полный текст вакансии по id",
+            "parameters": {
+                "type": "object",
+                "property": {"vacancy_id": {"type":"integer"}},
+                "required": ["vacancy_id"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "add_application",
+            "description": "Добавить отклик в трекер откликов. Вызывай только когда пользователь попросил откликнуться или добавть вакансию в трекер",
+            "parameters": {
+                "type": "object",
+                "property": {
+                    "company": {"type":"string"},
+                    "position": {"type":"string"},
+                    "vacancy_id": {"type":"integer", "description":"id вакансии из базы, если она там есть"},
+                    "note": {"type":"string", "description":"Короткая заметка, почему подходит, на что обратить внимание"},
+                },
+                "required": ["company", "position"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_application",
+            "description": "Показать все отклики пользователя из трекера",
+            "parameters": {
+                "type": "object",
+                "property": {}
+            }
+        }
+    },
 ]
 
 def filter_vacancies(min_salary=None, currency=None, format=None, keyword=None):
@@ -34,8 +85,29 @@ def filter_vacancies(min_salary=None, currency=None, format=None, keyword=None):
         result.append({"id":v["id"], "title":v["title"], "company":v["company"], "format":v["format"], "salary":short_salary(v)})
     return result
 
+def get_resume():
+    return RESUME
+
+def get_vacancy(vacancy_id:int):
+    for v in VACANCIES:
+        if vacancy_id == v["id"]:
+            return v["text"]
+    return "Вакансия не найдена"
+
+def add_application(company:str, position:str, vacancy_id:int=None, note:str=""):
+    app = {"id": len(APPLICATIONS) + 1, "company": company, "position": position, "vacancy_id": vacancy_id, "note":note, "status":"send"}
+    APPLICATIONS.append(app)
+    return {"added": app}
+
+def list_application():
+    return APPLICATIONS
+
 FUNCTIONS = {
-    "filter_vacancies": filter_vacancies
+    "filter_vacancies": filter_vacancies,
+    "get_resume": get_resume,
+    "get_vacancy": get_vacancy,
+    "add_application": add_application,
+    "list_application": list_application
 }
 
 def run_tool(name: str, args: dict) -> str:

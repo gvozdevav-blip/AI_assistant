@@ -2,3 +2,5 @@
 __pycache__/
 .venv/
 tst.txt
+hello_openAI.py
+hello.py

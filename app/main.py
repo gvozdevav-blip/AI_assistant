@@ -189,4 +189,8 @@ def get_vacancy(vacancy_id: int):
 def get_resume():
     return {"text": RESUME}
 
+@app.get("/api/applications")
+def list_application():
+    return APPLICATIONS[::-1]
+
 app.mount("/", StaticFiles(directory="web",html = True), name = "web")
