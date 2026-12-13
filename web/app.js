@@ -211,7 +211,7 @@ async function send(text) {
           lastTool = addTool(event);
         } else if (event.type === "tool_result") {
           if (lastTool) lastTool.querySelector("pre").textContent = event.output;
-          if (["add_application", "delete_application", "update_application_status"].includes(event.name)) loadApplications();
+          if (["add_application", "delete_application", "delete_application_all", "update_application_status"].includes(event.name)) loadApplications();
         } else if (event.type === "error") {
           showError(event.message);
         }

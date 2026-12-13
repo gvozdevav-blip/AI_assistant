@@ -15,7 +15,7 @@ from openai import (
 
 from pydantic import BaseModel, ValidationError
 import json
-from app.store import (VACANCIES, RESUME, APPLICATIONS, short_salary)
+from app.store import (RESUME, card, conn)
 from app.agent import (MODEL, client, run_agent)
 
 
@@ -167,23 +167,36 @@ def chat(req: ChatRequest):
 
 @app.get("/api/vacancies")
 def list_vacancies():
-    return [
-        {
-            "id":v["id"],
-            "title":v["title"],
-            "company":v["company"],
-            "city":v["city"],
-            "format":v["format"],
-            "salary":short_salary(v)
-        } for v in VACANCIES
-    ]
+    rows = conn.execute("SELECT id, title, company, city, format, salary_from, salary_to, currency from vacancies").fetchall()
+    return [{**card(r), "city":r["city"]} for r in rows]
+    # return [
+    #     {
+    #         "id":v["id"],
+    #         "title":v["title"],
+    #         "company":v["company"],
+    #         "city":v["city"],
+    #         "format":v["format"],
+    #         "salary":short_salary(v)
+    #     } for v in VACANCIES
+    # ]
 
 @app.get("/api/vacancies/{vacancy_id}")
 def get_vacancy(vacancy_id: int):
-    for v in VACANCIES:
-        if v["id"] == vacancy_id:
-            return v
+    row = conn.execute(
+        """
+            SELECT id, title, company, city, format, salary_from, salary_to, currency, experience, text 
+            FROM vacancies WHERE id = %s
+            LIMIT 1
+        """,
+        (vacancy_id)
+    ).fetchone()
+    if row:
+        return row
     raise HTTPException(404, "Вакансия не найдена")
+    # for v in VACANCIES:
+    #     if v["id"] == vacancy_id:
+    #         return v
+    # raise HTTPException(404, "Вакансия не найдена")
 
 @app.get("/api/resume")
 def get_resume():
@@ -191,6 +204,6 @@ def get_resume():
 
 @app.get("/api/applications")
 def list_application():
-    return APPLICATIONS[::-1]
+    return conn.execute("SELECT id, company, position, vacancy_id, status, note from applications order by id desc").fetchall()
 
 app.mount("/", StaticFiles(directory="web",html = True), name = "web")
